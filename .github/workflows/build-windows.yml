@@ -6,7 +6,6 @@ on:
     branches: [main]
     paths:
       - 'DJ-Music-Organizer-Source.zip'
-      - '.github/workflows/build-windows.yml'
 
 permissions:
   contents: read
@@ -20,7 +19,14 @@ jobs:
       - name: Extract project package
         shell: pwsh
         run: |
-          if (!(Test-Path 'DJ-Music-Organizer-Source.zip')) { throw 'Project ZIP is missing from repository root.' }
+          $parts = Get-ChildItem 'source_package_parts\part-*.b64' | Sort-Object Name
+          if ($parts.Count -ne 6) { throw "Expected 6 source package parts, found $($parts.Count)." }
+          $encoded = ($parts | ForEach-Object { (Get-Content $_.FullName -Raw).Trim() }) -join ''
+          $bytes = [Convert]::FromBase64String($encoded)
+          [IO.File]::WriteAllBytes('DJ-Music-Organizer-Source.zip', $bytes)
+          $actual = (Get-FileHash 'DJ-Music-Organizer-Source.zip' -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = '484825e13e69dad20d1c92b5c395c8fba927ec7a1165e3a894c9631883d0a016'
+          if ($actual -ne $expected) { throw "Source package checksum mismatch. Got $actual" }
           New-Item -ItemType Directory -Force '_source' | Out-Null
           Expand-Archive -LiteralPath 'DJ-Music-Organizer-Source.zip' -DestinationPath '_source' -Force
           Copy-Item -Path '_source\*' -Destination '.' -Recurse -Force
