@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'DJ-Music-Organizer-Source.zip'
+      - '.github/workflows/build-windows.yml'
 
 permissions:
   contents: read
@@ -16,14 +17,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract source ZIP
+      - name: Extract project package
         shell: pwsh
         run: |
-          if (!(Test-Path 'DJ-Music-Organizer-Source.zip')) { throw 'Upload DJ-Music-Organizer-Source.zip to the repository root.' }
+          if (!(Test-Path 'DJ-Music-Organizer-Source.zip')) { throw 'Project ZIP is missing from repository root.' }
           New-Item -ItemType Directory -Force '_source' | Out-Null
           Expand-Archive -LiteralPath 'DJ-Music-Organizer-Source.zip' -DestinationPath '_source' -Force
           Copy-Item -Path '_source\*' -Destination '.' -Recurse -Force
           if (!(Test-Path 'dj_music_organizer.py')) { throw 'Source ZIP is missing dj_music_organizer.py.' }
+
+      - name: Download official Chromaprint fpcalc for Windows
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/acoustid/chromaprint/releases/download/v1.6.2/chromaprint-fpcalc-1.6.2-windows-x86_64.zip'
+          Invoke-WebRequest -Uri $url -OutFile 'chromaprint-win.zip'
+          New-Item -ItemType Directory -Force '_vendor\chromaprint' | Out-Null
+          Expand-Archive -LiteralPath 'chromaprint-win.zip' -DestinationPath '_vendor\chromaprint\unpacked' -Force
+          Get-ChildItem '_vendor\chromaprint\unpacked' -Recurse -File | ForEach-Object {
+            Copy-Item $_.FullName -Destination '_vendor\chromaprint' -Force
+          }
+          if (!(Test-Path '_vendor\chromaprint\fpcalc.exe')) { throw 'fpcalc.exe was not found in the Chromaprint package.' }
 
       - uses: actions/setup-python@v5
         with:
@@ -36,11 +49,16 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-build.txt
 
+      - name: Test intelligent recognition rules
+        shell: pwsh
+        run: python -m unittest discover -s tests -v
+
       - name: Build desktop EXE
         shell: pwsh
         run: |
           python -m PyInstaller --noconfirm --clean 'DJ Music Organizer.spec'
           if (!(Test-Path 'dist\DJ Music Organizer\DJ Music Organizer.exe')) { throw 'PyInstaller did not create the app EXE.' }
+          if (!(Test-Path 'dist\DJ Music Organizer\_internal\chromaprint\fpcalc.exe')) { throw 'fpcalc.exe was not bundled into the application.' }
 
       - name: Sign application (optional trusted certificate)
         shell: pwsh
