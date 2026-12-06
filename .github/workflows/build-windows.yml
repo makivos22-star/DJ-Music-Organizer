@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'source_package.b64'
+      - 'scripts/**'
       - '.github/workflows/build-windows.yml'
 
 permissions:
@@ -34,6 +35,10 @@ jobs:
           Copy-Item -Path '_source\beatdance_project\*' -Destination '.' -Recurse -Force
           if (!(Test-Path 'app.py')) { throw 'app.py not found after extracting source.' }
           if (!(Test-Path 'installer.iss')) { throw 'installer.iss not found after extracting source.' }
+
+      - name: Apply conversion button UI fix
+        shell: pwsh
+        run: python scripts/patch_conversion_button.py
 
       - name: Set up Python
         uses: actions/setup-python@v5
