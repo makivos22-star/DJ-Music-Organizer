@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'source_package_parts/**'
+      - 'source_package.b64'
       - '.github/workflows/build-windows.yml'
 
 permissions:
@@ -21,14 +21,13 @@ jobs:
       - name: Rebuild source package and extract
         shell: pwsh
         run: |
-          $parts = Get-ChildItem 'source_package_parts\part-*.b64' | Sort-Object Name
-          if ($parts.Count -ne 12) { throw "Expected 12 source parts, found $($parts.Count)." }
-          $encoded = ($parts | ForEach-Object { (Get-Content $_.FullName -Raw).Trim() }) -join ''
-          if ($encoded.Length -ne 19632) { throw "Unexpected base64 length: $($encoded.Length)." }
+          if (!(Test-Path 'source_package.b64')) { throw 'source_package.b64 not found.' }
+          $encoded = (Get-Content 'source_package.b64' -Raw).Trim()
+          if ($encoded.Length -ne 19692) { throw "Unexpected base64 length: $($encoded.Length)." }
           $bytes = [Convert]::FromBase64String($encoded)
           [IO.File]::WriteAllBytes('BeatDance-Studio-Source.zip', $bytes)
           $actual = (Get-FileHash 'BeatDance-Studio-Source.zip' -Algorithm SHA256).Hash.ToLowerInvariant()
-          $expected = '84b6283449cd13014696c329866206be81c97b1f665c70417ebe7b97764fdfc3'
+          $expected = '45a906e82a2a86677fbf8558957094f8035bddad3cc21b59b7973df6e5ab6cba'
           if ($actual -ne $expected) { throw "Source ZIP checksum mismatch. Got $actual" }
           New-Item -ItemType Directory -Force '_source' | Out-Null
           Expand-Archive -LiteralPath 'BeatDance-Studio-Source.zip' -DestinationPath '_source' -Force
